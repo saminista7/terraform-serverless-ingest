@@ -6,8 +6,9 @@ terraform {
 
   required_providers {
     aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.80"
+      source = "hashicorp/aws"
+      # Pinned exactly: newer 5.x releases wait on S3 lifecycle fields that LocalStack 4.0 does not echo back.
+      version = "5.80.0"
     }
     archive = {
       source  = "hashicorp/archive"
