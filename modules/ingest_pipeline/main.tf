@@ -8,9 +8,13 @@ locals {
   })
 
   alarm_actions = var.alarm_topic_arn == null ? [] : [var.alarm_topic_arn]
+
+  ingest_queue_arn = "arn:${data.aws_partition.current.partition}:sqs:${data.aws_region.current.name}:${data.aws_caller_identity.current.account_id}:${local.name}-ingest"
 }
 
 data "aws_caller_identity" "current" {}
+data "aws_region" "current" {}
+data "aws_partition" "current" {}
 
 # ---------------------------------------------------------------------------
 # Upload bucket
@@ -122,6 +126,13 @@ resource "aws_sqs_queue" "dlq" {
   message_retention_seconds = 1209600 # 14 days, the maximum, to leave time to investigate
   sqs_managed_sse_enabled   = true
   tags                      = local.tags
+
+  # Only the ingest queue may use this as its dead letter queue. The ARN is built by hand
+  # because the two queues refer to each other and Terraform cannot resolve that as a cycle.
+  redrive_allow_policy = jsonencode({
+    redrivePermission = "byQueue"
+    sourceQueueArns   = [local.ingest_queue_arn]
+  })
 }
 
 resource "aws_sqs_queue" "ingest" {
@@ -134,15 +145,6 @@ resource "aws_sqs_queue" "ingest" {
   redrive_policy = jsonencode({
     deadLetterTargetArn = aws_sqs_queue.dlq.arn
     maxReceiveCount     = var.max_receive_count
-  })
-}
-
-resource "aws_sqs_queue_redrive_allow_policy" "dlq" {
-  queue_url = aws_sqs_queue.dlq.id
-
-  redrive_allow_policy = jsonencode({
-    redrivePermission = "byQueue"
-    sourceQueueArns   = [aws_sqs_queue.ingest.arn]
   })
 }
 
