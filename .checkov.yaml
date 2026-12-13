@@ -1,0 +1,20 @@
+# Checks I decided not to follow, each with the reason. Everything else must pass.
+framework:
+  - terraform
+skip-path:
+  - envs/local          # LocalStack wiring with dummy credentials, never real infrastructure
+skip-check:
+  - CKV_AWS_18          # S3 access logging: needs a second log bucket, out of scope for this pipeline
+  - CKV_AWS_144         # S3 cross region replication: raw uploads are disposable and expire after 30 days
+  - CKV_AWS_145         # S3 with a customer KMS key: SSE-S3 is enough for this data
+  - CKV_AWS_27          # SQS with a customer KMS key: SQS managed encryption is enabled instead
+  - CKV_AWS_119         # DynamoDB with a customer KMS key: AWS managed encryption is enabled instead
+  - CKV_AWS_158         # Log group with a customer KMS key: logs hold file names and counts, no order data
+  - CKV_AWS_338         # One year log retention: 30 days is a deliberate cost choice, set by a variable
+  - CKV_AWS_117         # Lambda in a VPC: it only talks to S3, SQS and DynamoDB, all reached over AWS endpoints
+  - CKV_AWS_116         # Lambda DLQ: that setting is for async invokes; this function is fed by SQS, which has its own DLQ
+  - CKV_AWS_173         # KMS for Lambda environment variables: the only variable is a table name
+  - CKV_AWS_272         # Lambda code signing: not set up for this project
+  - CKV_AWS_50          # X-Ray tracing: structured logs and three alarms cover this small function
+  - CKV_AWS_115         # Reserved concurrency: exposed as a variable and set in dev, left open by default
+  - CKV2_AWS_62         # reported for buckets without notifications; kept in case the check misreads the module

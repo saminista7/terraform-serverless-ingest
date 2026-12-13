@@ -1,0 +1,117 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TERRAFORM_VERSION: "1.9.8"
+
+jobs:
+  static:
+    name: Format, validate, lint and policy checks
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+      - name: terraform validate (every environment)
+        run: |
+          for env in envs/*/; do
+            echo "::group::$env"
+            terraform -chdir="$env" init -backend=false -input=false
+            terraform -chdir="$env" validate
+            echo "::endgroup::"
+          done
+      - uses: terraform-linters/setup-tflint@v4
+        with:
+          tflint_version: v0.54.0
+      - name: tflint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          tflint --init
+          tflint --recursive --config "$PWD/.tflint.hcl"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: checkov policy scan
+        run: |
+          pip install -q checkov==3.2.334
+          checkov -d . --config-file .checkov.yaml --quiet --compact
+
+  unit:
+    name: Lambda unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -q -r requirements-dev.txt
+      - run: pytest -q tests/unit
+
+  integration:
+    name: Apply to LocalStack and test end to end
+    runs-on: ubuntu-24.04
+    needs: [static, unit]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -q -r requirements-dev.txt
+
+      - name: Start LocalStack
+        run: |
+          docker run -d --name localstack -p 4566:4566 \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            localstack/localstack:3.8.1
+          for i in $(seq 1 60); do
+            curl -fsS http://localhost:4566/_localstack/health >/dev/null 2>&1 && break
+            sleep 2
+          done
+          curl -fsS http://localhost:4566/_localstack/health
+
+      - name: terraform apply
+        run: |
+          terraform -chdir=envs/local init -input=false
+          terraform -chdir=envs/local apply -auto-approve -input=false
+          terraform -chdir=envs/local output -json > outputs.json
+
+      - name: End to end tests
+        run: pytest -v tests/integration
+
+      - name: A second plan shows no changes
+        run: terraform -chdir=envs/local plan -input=false -detailed-exitcode
+
+      - name: terraform destroy leaves nothing behind
+        run: |
+          terraform -chdir=envs/local destroy -auto-approve -input=false
+          test "$(terraform -chdir=envs/local state list | wc -l)" = "0"
+
+      - name: LocalStack logs on failure
+        if: failure()
+        run: docker logs localstack 2>&1 | tail -150

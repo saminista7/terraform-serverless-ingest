@@ -1,0 +1,9 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+.build/
+outputs.json
+backend.hcl
+__pycache__/
+.pytest_cache/
+.venv/
