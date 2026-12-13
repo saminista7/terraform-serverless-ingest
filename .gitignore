@@ -7,3 +7,5 @@ backend.hcl
 __pycache__/
 .pytest_cache/
 .venv/
+*.tfplan
+second-plan.json

@@ -105,7 +105,10 @@ jobs:
         run: pytest -v tests/integration
 
       - name: A second plan shows no changes
-        run: terraform -chdir=envs/local plan -input=false -detailed-exitcode
+        run: |
+          terraform -chdir=envs/local plan -input=false -out=second.tfplan
+          terraform -chdir=envs/local show -json second.tfplan > second-plan.json
+          python scripts/check_drift.py second-plan.json
 
       - name: terraform destroy leaves nothing behind
         run: |

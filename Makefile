@@ -17,8 +17,10 @@ apply:        ## create the whole pipeline in LocalStack
 test:         ## end to end test against what apply created
 	pytest -q tests/integration
 
-plan:         ## should print "No changes"
-	$(TF_LOCAL) plan -detailed-exitcode
+plan:         ## a second plan should change nothing
+	$(TF_LOCAL) plan -out=second.tfplan
+	$(TF_LOCAL) show -json second.tfplan > second-plan.json
+	python scripts/check_drift.py second-plan.json
 
 destroy:
 	$(TF_LOCAL) destroy -auto-approve
