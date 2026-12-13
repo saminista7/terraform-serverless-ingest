@@ -7,7 +7,7 @@ unit:         ## fast tests, no Docker needed
 
 localstack:   ## start the AWS emulator
 	docker run -d --name localstack -p 4566:4566 \
-	  -v /var/run/docker.sock:/var/run/docker.sock localstack/localstack:3.8.1
+	  -v /var/run/docker.sock:/var/run/docker.sock localstack/localstack:4.0.3
 
 apply:        ## create the whole pipeline in LocalStack
 	$(TF_LOCAL) init -input=false

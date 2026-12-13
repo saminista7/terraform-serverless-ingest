@@ -88,7 +88,7 @@ jobs:
         run: |
           docker run -d --name localstack -p 4566:4566 \
             -v /var/run/docker.sock:/var/run/docker.sock \
-            localstack/localstack:3.8.1
+            localstack/localstack:4.0.3
           for i in $(seq 1 60); do
             curl -fsS http://localhost:4566/_localstack/health >/dev/null 2>&1 && break
             sleep 2
